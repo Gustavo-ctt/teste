@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GUFINANC Cloud - Sincronizado</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { background-color: #141414; color: white; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .netflix-card { background-color: #181818; border-radius: 12px; border: 1px solid #222; }
+        .netflix-red { background-color: #E50914; }
+        .netflix-red-text { color: #E50914; }
+        #drawer-filter { transition: transform 0.3s; transform: translateY(-120%); }
+        #drawer-filter.open { transform: translateY(0); }
+        input, select { background-color: #2b2b2b !important; color: white !important; border: 1px solid #333 !important; font-size: 16px !important; border-radius: 8px !important; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #E50914; border-radius: 10px; }
+        .loading-overlay { background: rgba(20,20,20,0.9); z-index: 100; display: flex; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body class="pb-10">
+
+    <div id="loader" class="fixed inset-0 loading-overlay">
+        <div class="text-center">
+            <div class="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-red-600 mb-2"></div>
+            <p class="text-[10px] font-black uppercase tracking-widest text-zinc-500">Conectando à Nuvem...</p>
+        </div>
+    </div>
+
+    <header class="p-4 md:p-6 border-b border-zinc-800 sticky top-0 bg-[#141414]/95 backdrop-blur-md z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <span class="text-2xl font-black netflix-red-text tracking-tighter italic uppercase">GU<span class="text-white">FINANC</span></span>
+            <div class="flex gap-2">
+                <button onclick="toggleFilter()" class="bg-zinc-800 p-2 rounded-lg px-4 text-[10px] font-black uppercase border border-zinc-700">Filtrar</button>
+                <button onclick="exportarExcel()" class="bg-emerald-600 p-2 rounded-lg px-3 text-[10px] font-black uppercase shadow-lg"><i class="bi bi-download"></i></button>
+            </div>
+        </div>
+    </header>
+
+    <div id="drawer-filter" class="fixed top-[70px] md:top-[85px] left-0 w-full bg-zinc-900 border-b border-zinc-700 z-40 p-4 shadow-2xl">
+        <div class="max-w-2xl mx-auto flex flex-col md:flex-row gap-3 items-center">
+            <input type="date" id="filtroDataInicio" onchange="renderizar()" class="w-full p-2 text-xs">
+            <input type="date" id="filtroDataFim" onchange="renderizar()" class="w-full p-2 text-xs">
+            <button onclick="limparFiltro()" class="bg-zinc-700 w-full md:w-auto px-6 py-3 rounded-lg font-bold text-[10px] uppercase">Limpar</button>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+            <div class="netflix-card p-4 border-l-2 border-white">
+                <p class="text-[8px] font-black text-zinc-500 uppercase mb-1">Saldo Total</p>
+                <h2 id="saldoReal" class="text-lg md:text-2xl font-black italic">R$ 0,00</h2>
+            </div>
+            <div class="netflix-card p-4 border-l-2 border-emerald-500">
+                <p class="text-[8px] font-black text-zinc-500 uppercase mb-1">Receitas</p>
+                <h2 id="totalEntradas" class="text-lg md:text-2xl font-black text-emerald-500">R$ 0,00</h2>
+            </div>
+            <div class="netflix-card p-4 border-l-2 border-red-600">
+                <p class="text-[8px] font-black text-zinc-500 uppercase mb-1">Despesas</p>
+                <h2 id="totalDespesas" class="text-lg md:text-2xl font-black text-red-600">R$ 0,00</h2>
+            </div>
+            <div class="netflix-card p-4 border-l-2 border-blue-500">
+                <p class="text-[8px] font-black text-zinc-500 uppercase mb-1">Cofrinho</p>
+                <h2 id="totalCofrinho" class="text-lg md:text-2xl font-black text-blue-400">R$ 0,00</h2>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-3">
+                <div class="netflix-card p-6">
+                    <h3 class="text-[10px] font-black uppercase text-zinc-500 mb-6 tracking-widest italic uppercase">Novo Lançamento</h3>
+                    <form id="financeForm" class="space-y-4">
+                        <input type="hidden" id="editId">
+                        <input type="date" id="dataLancamento" class="w-full p-2 font-bold" required>
+                        <select id="tipo" class="w-full p-2 font-bold">
+                            <option value="Saída">DESPESA</option>
+                            <option value="Entrada">RECEITA</option>
+                        </select>
+                        <select id="descricao" class="w-full p-2 font-bold">
+                            <option>LUZ</option><option>Aluguel</option><option>Shopping</option>
+                            <option>Transporte</option><option>Comida</option><option>Diversão</option>
+                            <option>Cofrinho (Guardar)</option><option>Salário</option><option>Mercado</option><option>Outros</option>
+                        </select>
+                        <input type="number" step="0.01" id="valor" class="w-full p-2 text-lg font-black" placeholder="R$ 0,00" required>
+                        <button type="submit" id="btnSalvar" class="w-full netflix-red text-white font-black py-4 rounded-lg uppercase text-[10px] tracking-widest active:scale-95 transition">Confirmar</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                <div class="netflix-card p-4"><canvas id="pizzaChart" class="max-h-[220px]"></canvas></div>
+                <div class="netflix-card p-4"><canvas id="lineChart" class="max-h-[220px]"></canvas></div>
+            </div>
+
+            <div class="lg:col-span-4">
+                <div class="netflix-card overflow-hidden h-[540px] flex flex-col">
+                    <div class="p-4 bg-zinc-900 border-b border-zinc-800 flex justify-between items-center text-[9px] font-black text-zinc-500 uppercase">
+                        <span>Minha Lista Cloud</span>
+                        <span id="badgeCount">0 ITENS</span>
+                    </div>
+                    <div class="overflow-y-auto flex-1 divide-y divide-zinc-800" id="listaTransacoes"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, deleteDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCcWdseJj9esKH5A-rhlsqQyuOJs_os_ZA",
+            authDomain: "gufinanc.firebaseapp.com",
+            projectId: "gufinanc",
+            storageBucket: "gufinanc.firebasestorage.app",
+            messagingSenderId: "876885273073",
+            appId: "1:876885273073:web:5b03045fb67971a91bbc50",
+            measurementId: "G-56R9XT8KJ7"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const colRef = collection(db, "transacoes");
+
+        let transacoes = [];
+        let pizzaChart, lineChart;
+
+        // OUVIR DADOS EM TEMPO REAL
+        onSnapshot(query(colRef, orderBy("data", "desc")), (snapshot) => {
+            transacoes = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+            document.getElementById('loader').classList.add('hidden');
+            renderizar();
+        });
+
+        document.getElementById('financeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editId').value;
+            const t = {
+                data: document.getElementById('dataLancamento').value,
+                tipo: document.getElementById('tipo').value,
+                descricao: document.getElementById('descricao').value,
+                valor: parseFloat(document.getElementById('valor').value)
+            };
+
+            if (id) {
+                await updateDoc(doc(db, "transacoes", id), t);
+            } else {
+                await addDoc(colRef, t);
+            }
+            
+            e.target.reset();
+            document.getElementById('editId').value = '';
+            document.getElementById('dataLancamento').valueAsDate = new Date();
+        });
+
+        window.excluir = async (id) => {
+            if(confirm("Excluir da nuvem?")) await deleteDoc(doc(db, "transacoes", id));
+        };
+
+        window.editar = (id) => {
+            const t = transacoes.find(x => x.id == id);
+            document.getElementById('editId').value = t.id;
+            document.getElementById('dataLancamento').value = t.data;
+            document.getElementById('tipo').value = t.tipo;
+            document.getElementById('descricao').value = t.descricao;
+            document.getElementById('valor').value = t.valor;
+            document.getElementById('btnSalvar').innerText = 'Atualizar';
+            window.scrollTo({top: 0, behavior: 'smooth'});
+        };
+
+        window.toggleFilter = () => document.getElementById('drawer-filter').classList.toggle('open');
+        window.limparFiltro = () => {
+            document.getElementById('filtroDataInicio').value = '';
+            document.getElementById('filtroDataFim').value = '';
+            renderizar();
+        };
+
+        window.renderizar = () => {
+            const lista = document.getElementById('listaTransacoes');
+            const dI = document.getElementById('filtroDataInicio').value;
+            const dF = document.getElementById('filtroDataFim').value;
+            lista.innerHTML = '';
+            
+            let rec = 0, des = 0, cof = 0;
+            let catObj = {}, timeObj = {};
+
+            const filtrados = transacoes.filter(t => {
+                const mI = dI ? t.data >= dI : true;
+                const mF = dF ? t.data <= dF : true;
+                return mI && mF;
+            });
+
+            filtrados.forEach(t => {
+                if (t.tipo === 'Entrada') rec += t.valor;
+                else {
+                    des += t.valor;
+                    if(t.descricao === 'Cofrinho (Guardar)') cof += t.valor;
+                    catObj[t.descricao] = (catObj[t.descricao] || 0) + t.valor;
+                    timeObj[t.data] = (timeObj[t.data] || 0) + t.valor;
+                }
+
+                lista.innerHTML += `
+                    <div class="p-3 flex justify-between items-center hover:bg-zinc-900 transition">
+                        <div>
+                            <p class="text-[7px] text-zinc-600 font-bold uppercase">${t.data.split('-').reverse().join('/')}</p>
+                            <h4 class="font-bold text-[10px] uppercase">${t.descricao}</h4>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <p class="font-black text-xs ${t.tipo === 'Entrada' ? 'text-emerald-500' : 'text-zinc-100'}">R$ ${t.valor.toLocaleString('pt-BR', {minimumFractionDigits:2})}</p>
+                            <button onclick="editar('${t.id}')" class="text-zinc-600"><i class="bi bi-pencil-square"></i></button>
+                            <button onclick="excluir('${t.id}')" class="text-zinc-800 hover:text-red-600"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>`;
+            });
+
+            document.getElementById('saldoReal').innerText = `R$ ${(rec - des).toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+            document.getElementById('totalEntradas').innerText = `R$ ${rec.toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+            document.getElementById('totalDespesas').innerText = `R$ ${des.toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+            document.getElementById('totalCofrinho').innerText = `R$ ${cof.toLocaleString('pt-BR', {minimumFractionDigits:2})}`;
+            document.getElementById('badgeCount').innerText = `${filtrados.length} ITENS`;
+
+            atualizarGraficos(catObj, timeObj);
+        };
+
+        function atualizarGraficos(p, l) {
+            const ctxP = document.getElementById('pizzaChart').getContext('2d');
+            if (pizzaChart) pizzaChart.destroy();
+            pizzaChart = new Chart(ctxP, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(p),
+                    datasets: [{ data: Object.values(p), backgroundColor: ['#E50914','#B20710','#D32F2F','#333','#888','#eee'], borderWidth: 0 }]
+                },
+                options: { cutout: '80%', plugins: { legend: { position: 'bottom', labels: { color: '#666', font: { size: 8, weight: 'bold' } } } } }
+            });
+
+            const ctxL = document.getElementById('lineChart').getContext('2d');
+            if (lineChart) lineChart.destroy();
+            lineChart = new Chart(ctxL, {
+                type: 'line',
+                data: {
+                    labels: Object.keys(l).map(d => d.split('-').reverse().slice(0,2).join('/')),
+                    datasets: [{
+                        data: Object.values(l),
+                        borderColor: '#E50914',
+                        backgroundColor: 'rgba(229, 9, 20, 0.1)',
+                        fill: true, tension: 0.4, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#E50914'
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: '#222' }, ticks: { color: '#555', font: { size: 8 } } },
+                        x: { grid: { display: false }, ticks: { color: '#555', font: { size: 8 } } }
+                    }
+                }
+            });
+        }
+        
+        window.exportarExcel = () => {
+            const ws = XLSX.utils.json_to_sheet(transacoes);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "GUFINANC");
+            XLSX.writeFile(wb, "Backup_GUFINANC_Cloud.xlsx");
+        };
+    </script>
+</body>
+</html>
